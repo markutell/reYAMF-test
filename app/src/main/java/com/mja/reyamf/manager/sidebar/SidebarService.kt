@@ -160,6 +160,10 @@ class SidebarService : Service() {
     private var isSwipeToExpandEnabled = true
     private var isInteractiveDragging = false
     private var movedBeyondTapSlop = false
+    private var lastTapTime = 0L
+    private var lastTapX = 0f
+    private var lastTapY = 0f
+
     private var velocityTracker: VelocityTracker? = null
     private var sideAnimator: ValueAnimator? = null
     private var isDragActive = false
@@ -232,7 +236,7 @@ class SidebarService : Service() {
             .getBoolean(ConfigDataSource.KEY_SIDEBAR_SWIPE_TO_EXPAND, true)
 
     private fun applySwipeToExpand(enabled: Boolean) {
-        isSwipeToExpandEnabled = enabled
+        isSwipeToExpandEnabled = false
         updateSystemGestureExclusion()
     }
 
@@ -240,7 +244,7 @@ class SidebarService : Service() {
     private fun initSidebar() {
         val themedContext = ContextThemeWrapper(this, R.style.Theme_Reyamf)
         config = gson.fromJson(YAMFManagerProxy.configJson, YAMFConfig::class.java)
-        isSwipeToExpandEnabled = readSwipeToExpandPref()
+        isSwipeToExpandEnabled = false
 
         params = WindowManager.LayoutParams(
             WindowManager.LayoutParams.WRAP_CONTENT,
@@ -349,9 +353,7 @@ class SidebarService : Service() {
     private fun updateSystemGestureExclusion() {
         if (!::composeView.isInitialized || composeView.width <= 0 || composeView.height <= 0) return
         runCatching {
-            composeView.systemGestureExclusionRects = if (isSwipeToExpandEnabled) {
-                listOf(Rect(0, 0, composeView.width, composeView.height))
-            } else {
+            composeView.systemGestureExclusionRects = if (false) { /* Swipe expansion disabled */ } else {
                 emptyList()
             }
         }
@@ -434,14 +436,30 @@ class SidebarService : Service() {
             } else {
                 if (::composeView.isInitialized) composeView.alpha = 1f
             }
-        } else if (!isSwipeToExpandEnabled) {
+        } else {
             isDragMode.value = false
-            val absDx = abs(event.rawX - initialTouchX)
-            val absDy = abs(event.rawY - initialTouchY)
-            val isTap = !movedBeyondTapSlop && absDx <= touchSlop && absDy <= touchSlop
+            val dx = abs(event.rawX - initialTouchX)
+            val dy = abs(event.rawY - initialTouchY)
+            val isTap = !movedBeyondTapSlop && dx <= touchSlop && dy <= touchSlop
+
             if (isTap) {
-                SidebarGestureBridge.beginTapOpen()
-                expandSidebar()
+                val now = android.os.SystemClock.elapsedRealtime()
+                val doubleTap = lastTapTime != 0L &&
+                    now - lastTapTime <= ViewConfiguration.getDoubleTapTimeout() &&
+                    abs(event.rawX - lastTapX) <= touchSlop * 2f &&
+                    abs(event.rawY - lastTapY) <= touchSlop * 2f
+
+                if (doubleTap) {
+                    lastTapTime = 0L
+                    SidebarGestureBridge.beginTapOpen()
+                    expandSidebar()
+                } else {
+                    lastTapTime = now
+                    lastTapX = event.rawX
+                    lastTapY = event.rawY
+                }
+            } else {
+                lastTapTime = 0L
             }
         }
 
@@ -551,23 +569,7 @@ class SidebarService : Service() {
             movedBeyondTapSlop = true
         }
 
-        if (isSwipeToExpandEnabled) {
-            velocityTracker?.let { addScreenVelocityEvent(it, event) }
-            val inwardDx = if (config.sidebarPosition) -dx else dx
-            if (!isInteractiveDragging && inwardDx > touchSlop && inwardDx > absDy) {
-                job?.cancel()
-                isInteractiveDragging = true
-                val initialProgress = ((inwardDx - touchSlop) / EXPAND_DISTANCE_DP.dpToPx())
-                    .coerceIn(0f, 1.06f)
-                SidebarGestureBridge.beginDrag(initialProgress)
-                if (::composeView.isInitialized) composeView.alpha = 0f
-                startService(Intent(this, SidebarMenuService::class.java))
-            } else if (isInteractiveDragging) {
-                val progress = ((inwardDx - touchSlop) / EXPAND_DISTANCE_DP.dpToPx())
-                    .coerceIn(0f, 1.06f)
-                SidebarGestureBridge.updateDrag(progress)
-            }
-        }
+        /* Swipe-to-expand intentionally disabled */
         return true
     }
 

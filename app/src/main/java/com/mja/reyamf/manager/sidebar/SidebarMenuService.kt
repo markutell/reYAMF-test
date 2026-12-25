@@ -203,7 +203,6 @@ class SidebarMenuService : LifecycleService() {
                         sidebarApps.clear()
                         sidebarApps.addAll(commonApps)
                         frequentApps.clear()
-                        frequentApps.addAll(resolvedFrequentApps)
                         isLoading = false
                     }
                 }
