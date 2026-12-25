@@ -353,9 +353,7 @@ class SidebarService : Service() {
     private fun updateSystemGestureExclusion() {
         if (!::composeView.isInitialized || composeView.width <= 0 || composeView.height <= 0) return
         runCatching {
-            composeView.systemGestureExclusionRects = if (false) { /* Swipe expansion disabled */ } else {
-                emptyList()
-            }
+            composeView.systemGestureExclusionRects = emptyList()
         }
     }
 
